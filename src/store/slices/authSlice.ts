@@ -95,6 +95,13 @@ export const registerUser = createAsyncThunk(
       goals?: string;
       githubUrl?: string;
       linkedinUrl?: string;
+      avatarUrl?: string;
+      skills?: string[];
+      companyName?: string;
+      yearsOfExperience?: string;
+      availabilityStatus?: string;
+      timezone?: string;
+      portfolioUrl?: string;
     },
     {rejectWithValue},
   ) => {
@@ -110,6 +117,13 @@ export const registerUser = createAsyncThunk(
             goals: data.goals,
             github_url: data.githubUrl,
             linkedin_url: data.linkedinUrl,
+            avatar_url: data.avatarUrl,
+            skills: data.skills,
+            company_name: data.companyName,
+            years_of_experience: data.yearsOfExperience ? parseInt(data.yearsOfExperience) : null,
+            availability_status: data.availabilityStatus,
+            timezone: data.timezone,
+            portfolio_url: data.portfolioUrl,
           }
         }
       });

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "119054795685",
+    "project_id": "northfourth-ca5f9",
+    "storage_bucket": "northfourth-ca5f9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:119054795685:android:4d33ffa817610851385e4c",
+        "android_client_info": {
+          "package_name": "com.nothfouth"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD5nOCtJXK6LRM0PVQL2j79-Pc3FmrL28Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

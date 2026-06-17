@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network Security Config for NorthFourth debug builds.
+  Allows cleartext (HTTP) traffic to the local development backend.
+  This only applies in debug and does NOT affect production HTTPS traffic.
+-->
+<network-security-config>
+    <!-- Trust system CAs for all domains (default) -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Allow HTTP to local development backend -->
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Your Mac's local network IP -->
+        <domain includeSubdomains="false">192.168.0.186</domain>
+        <!-- Android emulator alias for host machine -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- iOS simulator / direct localhost -->
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

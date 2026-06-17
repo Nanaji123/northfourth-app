@@ -1,65 +1,55 @@
-import {createSlice, PayloadAction} from '@reduxjs/toolkit';
+import {createSlice, createAsyncThunk, PayloadAction} from '@reduxjs/toolkit';
 import {NearbyUserType} from '../../navigation/types';
-import {Colors} from '../../theme/colors';
+import {backendApi} from '../../api/backend';
 
-const MOCK_NEARBY: NearbyUserType[] = [
-  {
-    id: 'n1', name: 'Arjun Sharma', role: 'Developer',
-    skills: ['React Native', 'Node.js', 'TypeScript'],
-    distance: '0.2 km', distanceKm: 0.2, angle: 45,
-    initials: 'AS', color: Colors.primary,
-    bio: 'Full-stack dev building consumer apps. Love open source & coffee.',
-    githubUrl: 'github.com/arjun', posts: 12, connections: 48,
-    connected: false, requestSent: false,
-  },
-  {
-    id: 'n2', name: 'Priya Mehta', role: 'Founder',
-    skills: ['Product Strategy', 'B2B SaaS', 'Fundraising'],
-    distance: '0.5 km', distanceKm: 0.5, angle: 120,
-    initials: 'PM', color: Colors.accent,
-    bio: 'Building my 2nd startup in EdTech. YC W24 alum.',
-    linkedinUrl: 'linkedin.com/priya', posts: 34, connections: 210,
-    connected: false, requestSent: false,
-  },
-  {
-    id: 'n3', name: 'Rahul Dev', role: 'Designer',
-    skills: ['UI/UX', 'Figma', 'Design Systems'],
-    distance: '0.8 km', distanceKm: 0.8, angle: 200,
-    initials: 'RD', color: Colors.success,
-    bio: 'Product designer passionate about accessibility & motion.',
-    githubUrl: 'github.com/rahuldev', posts: 8, connections: 95,
-    connected: true, requestSent: false,
-  },
-  {
-    id: 'n4', name: 'Sneha Joshi', role: 'Product Manager',
-    skills: ['Agile', 'Roadmapping', 'Analytics'],
-    distance: '1.1 km', distanceKm: 1.1, angle: 280,
-    initials: 'SJ', color: Colors.info,
-    bio: 'PM at a Series B startup. Data-driven & user-obsessed.',
-    linkedinUrl: 'linkedin.com/sneha', posts: 21, connections: 130,
-    connected: false, requestSent: false,
-  },
-  {
-    id: 'n5', name: 'Karan Singh', role: 'Engineer',
-    skills: ['Python', 'Machine Learning', 'MLOps'],
-    distance: '1.4 km', distanceKm: 1.4, angle: 330,
-    initials: 'KS', color: Colors.warning,
-    bio: 'ML engineer working on LLMs. Open to collabs.',
-    githubUrl: 'github.com/karan', posts: 5, connections: 72,
-    connected: false, requestSent: false,
-  },
-];
+export const fetchNearbyUsers = createAsyncThunk(
+  'nearby/fetchNearbyUsers', 
+  async ({lat, lng}: {lat: number, lng: number}, {rejectWithValue}) => {
+    try {
+      const data = await backendApi.getNearbyUsers(lat, lng);
+      return data;
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+export const sendConnectRequest = createAsyncThunk(
+  'nearby/sendConnectRequest',
+  async (userId: string, {rejectWithValue}) => {
+    try {
+      await backendApi.sendConnectionRequest(userId);
+      return userId;
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+export const respondToConnection = createAsyncThunk(
+  'nearby/respondToConnection',
+  async ({connectionId, status, userId}: {connectionId: string, status: 'accepted' | 'rejected', userId: string}, {rejectWithValue}) => {
+    try {
+      await backendApi.updateConnectionRequest(connectionId, status);
+      return {userId, status};
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
 
 interface NearbyState {
   users: NearbyUserType[];
   isScanning: boolean;
   scanComplete: boolean;
+  error: string | null;
 }
 
 const initialState: NearbyState = {
-  users: MOCK_NEARBY,
+  users: [],
   isScanning: false,
   scanComplete: false,
+  error: null,
 };
 
 const nearbySlice = createSlice({
@@ -69,25 +59,50 @@ const nearbySlice = createSlice({
     startScan(state) {
       state.isScanning = true;
       state.scanComplete = false;
+      state.error = null;
     },
     scanComplete(state) {
       state.isScanning = false;
       state.scanComplete = true;
-    },
-    sendConnectRequest(state, action: PayloadAction<string>) {
-      const user = state.users.find(u => u.id === action.payload);
-      if (user) {user.requestSent = true;}
-    },
-    acceptConnection(state, action: PayloadAction<string>) {
-      const user = state.users.find(u => u.id === action.payload);
-      if (user) {user.connected = true; user.requestSent = false;}
     },
     cancelRequest(state, action: PayloadAction<string>) {
       const user = state.users.find(u => u.id === action.payload);
       if (user) {user.requestSent = false;}
     },
   },
+  extraReducers: builder => {
+    builder
+      .addCase(fetchNearbyUsers.pending, state => {
+        state.isScanning = true;
+        state.error = null;
+      })
+      .addCase(fetchNearbyUsers.fulfilled, (state, action) => {
+        state.users = action.payload;
+        state.isScanning = false;
+        state.scanComplete = true;
+      })
+      .addCase(fetchNearbyUsers.rejected, (state, action) => {
+        state.isScanning = false;
+        state.scanComplete = true;
+        state.error = action.payload as string;
+      })
+      .addCase(sendConnectRequest.fulfilled, (state, action) => {
+        const user = state.users.find(u => u.id === action.payload);
+        if (user) {
+          user.requestSent = true;
+        }
+      })
+      .addCase(respondToConnection.fulfilled, (state, action) => {
+        if (action.payload.status === 'accepted') {
+          const user = state.users.find(u => u.id === action.payload.userId);
+          if (user) {
+            user.connected = true;
+            user.requestSent = false;
+          }
+        }
+      });
+  }
 });
 
-export const {startScan, scanComplete, sendConnectRequest, acceptConnection, cancelRequest} = nearbySlice.actions;
+export const {startScan, scanComplete, cancelRequest} = nearbySlice.actions;
 export default nearbySlice.reducer;

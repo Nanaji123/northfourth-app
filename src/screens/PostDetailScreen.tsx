@@ -1,24 +1,32 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, TextInput, KeyboardAvoidingView, Platform
+  StatusBar, TextInput, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppSelector, useAppDispatch} from '../store';
-import {toggleLike} from '../store/slices/feedSlice';
+import {toggleLikePost} from '../store/slices/feedSlice';
 import {MainStackParamList} from '../navigation/types';
 import {Colors} from '../theme/colors';
 import {FontSize, FontWeight} from '../theme/typography';
 import {BorderRadius, Spacing} from '../theme/spacing';
+import {backendApi} from '../api/backend';
 
 type RouteType = RouteProp<MainStackParamList, 'PostDetail'>;
 
-const MOCK_COMMENTS = [
-  {id: 'c1', name: 'Arjun Sharma', initials: 'AS', color: Colors.primary, text: 'This is exactly what I was thinking! Great post.', time: '1h'},
-  {id: 'c2', name: 'Priya Mehta', initials: 'PM', color: Colors.accent, text: 'Interesting take. Have you considered the edge cases?', time: '30m'},
-];
+interface Comment {
+  id: string;
+  userId: string;
+  name: string;
+  initials: string;
+  color: string;
+  text: string;
+  time: string;
+  createdAt: string;
+}
 
 const PostDetailScreen: React.FC = () => {
   const route = useRoute<RouteType>();
@@ -28,11 +36,45 @@ const PostDetailScreen: React.FC = () => {
 
   const post = useAppSelector(s => s.feed.posts.find(p => p.id === postId));
   const [commentText, setCommentText] = useState('');
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [loadingComments, setLoadingComments] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const loadComments = useCallback(async () => {
+    setLoadingComments(true);
+    try {
+      const data = await backendApi.getComments(postId);
+      setComments(data);
+    } catch (err: any) {
+      console.error('[PostDetail] Failed to load comments:', err.message);
+    } finally {
+      setLoadingComments(false);
+    }
+  }, [postId]);
+
+  useEffect(() => {
+    loadComments();
+  }, [loadComments]);
+
+  const handleSubmitComment = async () => {
+    if (!commentText.trim() || isSubmitting) {return;}
+    setIsSubmitting(true);
+    try {
+      const newComment = await backendApi.addComment(postId, commentText.trim());
+      setComments(prev => [...prev, newComment]);
+      setCommentText('');
+    } catch (err: any) {
+      console.error('[PostDetail] Failed to add comment:', err.message);
+      Alert.alert('Error', err.message || 'Could not post comment. Try again.', [{text: 'OK'}]);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   if (!post) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <Text style={{padding: 20}}>Post not found</Text>
+        <Text style={{padding: 20, color: Colors.textMuted}}>Post not found</Text>
       </SafeAreaView>
     );
   }
@@ -66,7 +108,7 @@ const PostDetailScreen: React.FC = () => {
             </View>
 
             <Text style={styles.postContent}>{post.content}</Text>
-            
+
             {post.tags.length > 0 && (
               <View style={styles.tagsRow}>
                 {post.tags.map(tag => (
@@ -81,7 +123,7 @@ const PostDetailScreen: React.FC = () => {
             <View style={styles.postActions}>
               <TouchableOpacity
                 style={styles.action}
-                onPress={() => dispatch(toggleLike(post.id))}>
+                onPress={() => dispatch(toggleLikePost(post.id))}>
                 <Ionicons
                   name={post.liked ? 'heart' : 'heart-outline'}
                   size={20}
@@ -91,7 +133,7 @@ const PostDetailScreen: React.FC = () => {
               </TouchableOpacity>
               <View style={styles.action}>
                 <Ionicons name="chatbubble-outline" size={19} color={Colors.textSecondary} />
-                <Text style={styles.actionText}>{post.comments}</Text>
+                <Text style={styles.actionText}>{comments.length}</Text>
               </View>
               <TouchableOpacity style={styles.action}>
                 <Ionicons name="repeat-outline" size={21} color={Colors.textSecondary} />
@@ -104,14 +146,36 @@ const PostDetailScreen: React.FC = () => {
 
           <View style={styles.commentsDivider} />
 
+          {/* Comments Header */}
+          <View style={styles.commentsHeader}>
+            <Text style={styles.commentsTitle}>
+              {comments.length > 0 ? `${comments.length} Comment${comments.length > 1 ? 's' : ''}` : 'Comments'}
+            </Text>
+          </View>
+
+          {/* Loading state */}
+          {loadingComments && (
+            <View style={styles.commentLoading}>
+              <ActivityIndicator size="small" color={Colors.primary} />
+            </View>
+          )}
+
+          {/* Empty state */}
+          {!loadingComments && comments.length === 0 && (
+            <View style={styles.commentEmpty}>
+              <Ionicons name="chatbubbles-outline" size={28} color={Colors.textMuted} />
+              <Text style={styles.commentEmptyText}>No comments yet. Start the conversation!</Text>
+            </View>
+          )}
+
           {/* Comments List */}
-          {MOCK_COMMENTS.map(c => (
+          {comments.map(c => (
             <View key={c.id} style={styles.commentRow}>
               <View style={[styles.commentAvatar, {backgroundColor: c.color + '18'}]}>
                 <Text style={[styles.commentAvatarText, {color: c.color}]}>{c.initials}</Text>
               </View>
               <View style={styles.commentContent}>
-                <View style={styles.commentHeader}>
+                <View style={styles.commentHeader2}>
                   <Text style={styles.commentName}>{c.name}</Text>
                   <Text style={styles.commentTime}>{c.time}</Text>
                 </View>
@@ -121,7 +185,7 @@ const PostDetailScreen: React.FC = () => {
           ))}
         </ScrollView>
 
-        {/* Input */}
+        {/* Comment Input */}
         <View style={styles.inputBar}>
           <TextInput
             style={styles.input}
@@ -131,8 +195,14 @@ const PostDetailScreen: React.FC = () => {
             onChangeText={setCommentText}
             multiline
           />
-          <TouchableOpacity style={[styles.sendBtn, commentText.trim() && styles.sendBtnActive]} disabled={!commentText.trim()}>
-            <Ionicons name="send" size={18} color={commentText.trim() ? Colors.white : Colors.textMuted} />
+          <TouchableOpacity
+            style={[styles.sendBtn, commentText.trim() && !isSubmitting && styles.sendBtnActive]}
+            disabled={!commentText.trim() || isSubmitting}
+            onPress={handleSubmitComment}>
+            {isSubmitting
+              ? <ActivityIndicator size="small" color={Colors.white} />
+              : <Ionicons name="send" size={18} color={commentText.trim() ? Colors.white : Colors.textMuted} />
+            }
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -167,11 +237,16 @@ const styles = StyleSheet.create({
   action: {flexDirection: 'row', alignItems: 'center', gap: 6},
   actionText: {fontSize: FontSize.base, color: Colors.textMuted},
   commentsDivider: {height: 6, backgroundColor: Colors.surfaceBorder},
+  commentsHeader: {paddingHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.divider},
+  commentsTitle: {fontSize: FontSize.base, fontWeight: FontWeight.bold as any, color: Colors.textPrimary},
+  commentLoading: {alignItems: 'center', paddingVertical: Spacing['3xl']},
+  commentEmpty: {alignItems: 'center', paddingVertical: Spacing['3xl'], gap: Spacing.sm},
+  commentEmptyText: {fontSize: FontSize.sm, color: Colors.textMuted},
   commentRow: {flexDirection: 'row', padding: Spacing.xl, borderBottomWidth: 1, borderBottomColor: Colors.divider, gap: Spacing.md},
   commentAvatar: {width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center'},
   commentAvatarText: {fontSize: FontSize.sm, fontWeight: FontWeight.bold as any},
   commentContent: {flex: 1},
-  commentHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4},
+  commentHeader2: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4},
   commentName: {fontSize: FontSize.sm, fontWeight: FontWeight.bold as any, color: Colors.textPrimary},
   commentTime: {fontSize: FontSize.xs, color: Colors.textMuted},
   commentText: {fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: FontSize.sm * 1.5},

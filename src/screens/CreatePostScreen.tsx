@@ -9,12 +9,14 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppDispatch, useAppSelector} from '../store';
-import {addPost} from '../store/slices/feedSlice';
+import {createPost} from '../store/slices/feedSlice';
 import {Colors} from '../theme/colors';
 import {FontSize, FontWeight} from '../theme/typography';
 import {BorderRadius, Spacing} from '../theme/spacing';
@@ -33,6 +35,7 @@ const CreatePostScreen: React.FC = () => {
 
   const [content, setContent] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [isPosting, setIsPosting] = useState(false);
 
   const toggleTag = (tag: string) => {
     setSelectedTags(prev =>
@@ -40,20 +43,29 @@ const CreatePostScreen: React.FC = () => {
     );
   };
 
-  const handlePost = () => {
-    if (!content.trim()) {return;}
-    dispatch(
-      addPost({
-        userId: 'me',
-        userName: user?.name ?? 'You',
-        userRole: 'Developer' as UserRole,
-        initials: user?.name?.charAt(0) ?? 'U',
-        color: Colors.primary,
-        content: content.trim(),
-        tags: selectedTags,
-      }),
-    );
-    navigation.goBack();
+  const handlePost = async () => {
+    if (!content.trim() || isPosting) {return;}
+
+    setIsPosting(true);
+    try {
+      await dispatch(
+        createPost({
+          content: content.trim(),
+          tags: selectedTags,
+        }),
+      ).unwrap();
+
+      navigation.goBack();
+    } catch (error: any) {
+      console.error('Failed to create post:', error);
+      Alert.alert(
+        'Post Failed',
+        error?.message || 'Could not create post. Please check your connection and try again.',
+        [{text: 'OK'}],
+      );
+    } finally {
+      setIsPosting(false);
+    }
   };
 
   const charLimit = 500;
@@ -72,13 +84,14 @@ const CreatePostScreen: React.FC = () => {
         </TouchableOpacity>
         <Text style={styles.title}>New Post</Text>
         <TouchableOpacity
-          style={[styles.postBtn, canPost && styles.postBtnActive]}
+          style={[styles.postBtn, canPost && !isPosting && styles.postBtnActive]}
           onPress={handlePost}
-          disabled={!canPost}
+          disabled={!canPost || isPosting}
           activeOpacity={0.85}>
-          <Text style={[styles.postBtnText, canPost && styles.postBtnTextActive]}>
-            Post
-          </Text>
+          {isPosting
+            ? <ActivityIndicator size="small" color={Colors.white} />
+            : <Text style={[styles.postBtnText, canPost && styles.postBtnTextActive]}>Post</Text>
+          }
         </TouchableOpacity>
       </View>
 

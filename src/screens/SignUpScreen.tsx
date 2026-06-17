@@ -9,10 +9,13 @@ import {
   ScrollView,
   Animated,
   Dimensions,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import {launchImageLibrary} from 'react-native-image-picker';
 import {useAppDispatch, useAppSelector} from '../store';
 import {registerUser, clearError} from '../store/slices/authSlice';
 import {AppInput} from '../components/common/AppInput';
@@ -21,6 +24,7 @@ import {Colors} from '../theme/colors';
 import {FontSize, FontWeight} from '../theme/typography';
 import {BorderRadius, Spacing} from '../theme/spacing';
 import {UserRole} from '../navigation/types';
+import {uploadImageToCloudinary} from '../utils/cloudinary';
 
 const {width} = Dimensions.get('window');
 
@@ -32,6 +36,17 @@ const ROLES: UserRole[] = [
   'Engineer',
   'Investor',
   'Marketer',
+];
+
+const SKILLS_LIST = [
+  'React', 'React Native', 'Node.js', 'Python', 'TypeScript', 'AWS', 'Firebase', 'Supabase', 'UI/UX', 'Marketing', 'Sales'
+];
+
+const AVAILABILITY = [
+  {label: 'Open to Work', value: 'open_to_work'},
+  {label: 'Open to Collaborate', value: 'open_to_collaborate'},
+  {label: 'Hiring', value: 'hiring'},
+  {label: 'Not Looking', value: 'not_looking'},
 ];
 
 const SignUpScreen: React.FC = () => {
@@ -46,15 +61,37 @@ const SignUpScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  
   const [role, setRole] = useState<UserRole | ''>('');
   const [bio, setBio] = useState('');
+  const [skills, setSkills] = useState<string[]>([]);
+  
+  const [companyName, setCompanyName] = useState('');
+  const [yearsOfExperience, setYearsOfExperience] = useState('');
+  const [availabilityStatus, setAvailabilityStatus] = useState('');
+  const [timezone, setTimezone] = useState('');
+  
   const [goals, setGoals] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
+
+  const pickImage = async () => {
+    const result = await launchImageLibrary({mediaType: 'photo', quality: 0.8});
+    if (result.assets && result.assets[0].uri) {
+      setAvatarUri(result.assets[0].uri);
+    }
+  };
+
+  const toggleSkill = (skill: string) => {
+    setSkills(prev => prev.includes(skill) ? prev.filter(s => s !== skill) : [...prev, skill]);
+  };
 
   const handleNext = () => {
     dispatch(clearError());
-    if (step < 3) {
+    if (step < 4) {
       Animated.timing(slideAnim, {
         toValue: -width * step,
         duration: 300,
@@ -78,8 +115,20 @@ const SignUpScreen: React.FC = () => {
     }
   };
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
     dispatch(clearError());
+    let avatarUrl = '';
+    
+    if (avatarUri) {
+      setIsUploading(true);
+      try {
+        avatarUrl = await uploadImageToCloudinary(avatarUri);
+      } catch (e) {
+        console.error(e);
+      }
+      setIsUploading(false);
+    }
+
     dispatch(registerUser({
       email,
       password,
@@ -88,7 +137,14 @@ const SignUpScreen: React.FC = () => {
       bio,
       goals,
       githubUrl,
-      linkedinUrl
+      linkedinUrl,
+      avatarUrl,
+      skills,
+      companyName,
+      yearsOfExperience,
+      availabilityStatus,
+      timezone,
+      portfolioUrl,
     }));
   };
 
@@ -109,6 +165,7 @@ const SignUpScreen: React.FC = () => {
             <View style={[styles.progressBar, step >= 1 && styles.progressActive]} />
             <View style={[styles.progressBar, step >= 2 && styles.progressActive]} />
             <View style={[styles.progressBar, step >= 3 && styles.progressActive]} />
+            <View style={[styles.progressBar, step >= 4 && styles.progressActive]} />
           </View>
           <View style={{width: 40}} />
         </View>
@@ -127,6 +184,20 @@ const SignUpScreen: React.FC = () => {
             <Text style={styles.title}>Create your account</Text>
             <Text style={styles.subtitle}>Let's start with the basics.</Text>
             
+            <View style={styles.avatarContainer}>
+              <TouchableOpacity style={styles.avatarPicker} onPress={pickImage}>
+                {avatarUri ? (
+                  <Image source={{uri: avatarUri}} style={styles.avatarImage} />
+                ) : (
+                  <Ionicons name="camera-outline" size={32} color={Colors.textSecondary} />
+                )}
+                <View style={styles.avatarBadge}>
+                  <Ionicons name="add" size={16} color={Colors.white} />
+                </View>
+              </TouchableOpacity>
+              <Text style={styles.avatarText}>Upload Photo</Text>
+            </View>
+
             <View style={styles.formGroup}>
               <AppInput
                 label="Full Name"
@@ -164,6 +235,7 @@ const SignUpScreen: React.FC = () => {
             <Text style={styles.title}>Professional details</Text>
             <Text style={styles.subtitle}>What describes you best?</Text>
             
+            <Text style={styles.sectionTitle}>Your Role</Text>
             <View style={styles.rolesWrap}>
               {ROLES.map(r => (
                 <TouchableOpacity
@@ -173,6 +245,21 @@ const SignUpScreen: React.FC = () => {
                   <Text style={[styles.roleText, role === r && styles.roleTextActive]}>{r}</Text>
                 </TouchableOpacity>
               ))}
+            </View>
+
+            <Text style={[styles.sectionTitle, {marginTop: 10}]}>Skills / Tags</Text>
+            <View style={styles.rolesWrap}>
+              {SKILLS_LIST.map(skill => {
+                const isActive = skills.includes(skill);
+                return (
+                  <TouchableOpacity
+                    key={skill}
+                    style={[styles.roleChip, isActive && styles.roleChipActive]}
+                    onPress={() => toggleSkill(skill)}>
+                    <Text style={[styles.roleText, isActive && styles.roleTextActive]}>{skill}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <AppInput
@@ -189,40 +276,104 @@ const SignUpScreen: React.FC = () => {
             </View>
           </ScrollView>
 
-          {/* STEP 3: Goals & Links */}
+          {/* STEP 3: Experience */}
+          <ScrollView style={styles.stepContainer} contentContainerStyle={styles.stepContent} showsVerticalScrollIndicator={false}>
+            <Text style={styles.title}>Experience & Availability</Text>
+            <Text style={styles.subtitle}>Tell us more about your current status.</Text>
+            
+            <View style={styles.formGroup}>
+              <AppInput
+                label="Company Name (Optional)"
+                placeholder="Current Company"
+                value={companyName}
+                onChangeText={setCompanyName}
+                leftIcon="business-outline"
+              />
+              <AppInput
+                label="Years of Experience (Optional)"
+                placeholder="e.g. 5"
+                value={yearsOfExperience}
+                onChangeText={setYearsOfExperience}
+                keyboardType="number-pad"
+                leftIcon="time-outline"
+              />
+              <AppInput
+                label="Timezone (Optional)"
+                placeholder="e.g. EST, IST, GMT"
+                value={timezone}
+                onChangeText={setTimezone}
+                leftIcon="globe-outline"
+              />
+            </View>
+
+            <Text style={[styles.sectionTitle, {marginTop: 20}]}>Availability Status</Text>
+            <View style={styles.rolesWrap}>
+              {AVAILABILITY.map(av => (
+                <TouchableOpacity
+                  key={av.value}
+                  style={[styles.roleChip, availabilityStatus === av.value && styles.roleChipActive]}
+                  onPress={() => setAvailabilityStatus(av.value)}>
+                  <Text style={[styles.roleText, availabilityStatus === av.value && styles.roleTextActive]}>{av.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            
+            <View style={styles.footer}>
+              <AppButton title="Next" onPress={handleNext} rightIcon="arrow-forward" />
+            </View>
+          </ScrollView>
+
+          {/* STEP 4: Goals & Links */}
           <ScrollView style={styles.stepContainer} contentContainerStyle={styles.stepContent} showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>Goals & Links</Text>
             <Text style={styles.subtitle}>Help others discover you.</Text>
             
-            <AppInput
-              label="What are your goals?"
-              placeholder="Looking for a co-founder, job opportunities..."
-              value={goals}
-              onChangeText={setGoals}
-              multiline
-              leftIcon="flag-outline"
-            />
-            
-            <AppInput
-              label="GitHub URL"
-              placeholder="github.com/username"
-              value={githubUrl}
-              onChangeText={setGithubUrl}
-              autoCapitalize="none"
-              leftIcon="logo-github"
-            />
-            
-            <AppInput
-              label="LinkedIn URL"
-              placeholder="linkedin.com/in/username"
-              value={linkedinUrl}
-              onChangeText={setLinkedinUrl}
-              autoCapitalize="none"
-              leftIcon="logo-linkedin"
-            />
+            <View style={styles.formGroup}>
+              <AppInput
+                label="What are your goals?"
+                placeholder="Looking for a co-founder, job opportunities..."
+                value={goals}
+                onChangeText={setGoals}
+                multiline
+                leftIcon="flag-outline"
+              />
+              
+              <AppInput
+                label="Portfolio URL (Optional)"
+                placeholder="yourwebsite.com"
+                value={portfolioUrl}
+                onChangeText={setPortfolioUrl}
+                autoCapitalize="none"
+                leftIcon="link-outline"
+              />
+
+              <AppInput
+                label="GitHub URL (Optional)"
+                placeholder="github.com/username"
+                value={githubUrl}
+                onChangeText={setGithubUrl}
+                autoCapitalize="none"
+                leftIcon="logo-github"
+              />
+              
+              <AppInput
+                label="LinkedIn URL (Optional)"
+                placeholder="linkedin.com/in/username"
+                value={linkedinUrl}
+                onChangeText={setLinkedinUrl}
+                autoCapitalize="none"
+                leftIcon="logo-linkedin"
+              />
+            </View>
             
             <View style={styles.footer}>
-              <AppButton title="Complete Profile" onPress={handleFinish} loading={isLoading} rightIcon="checkmark" />
+              <AppButton 
+                title={isUploading ? "Uploading Photo..." : "Complete Profile"} 
+                onPress={handleFinish} 
+                loading={isLoading || isUploading} 
+                disabled={isLoading || isUploading}
+                rightIcon="checkmark" 
+              />
             </View>
           </ScrollView>
           
@@ -248,7 +399,7 @@ const styles = StyleSheet.create({
   },
   progressContainer: {flexDirection: 'row', gap: 6},
   progressBar: {
-    height: 4, width: 30, borderRadius: 2,
+    height: 4, width: 25, borderRadius: 2,
     backgroundColor: Colors.surfaceBorder,
   },
   progressActive: {backgroundColor: Colors.primary},
@@ -270,12 +421,59 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium as any,
     flex: 1,
   },
-  slider: {flexDirection: 'row', width: width * 3, flex: 1},
+  slider: {flexDirection: 'row', width: width * 4, flex: 1},
   stepContainer: {width, flex: 1},
   stepContent: {paddingHorizontal: Spacing.xl, paddingBottom: Spacing['3xl'], paddingTop: Spacing.lg},
   title: {fontSize: FontSize['3xl'], fontWeight: FontWeight.bold as any, color: Colors.textPrimary, marginBottom: 8},
   subtitle: {fontSize: FontSize.base, color: Colors.textSecondary, marginBottom: Spacing.xl},
+  
+  avatarContainer: {
+    alignItems: 'center',
+    marginBottom: Spacing.xl,
+  },
+  avatarPicker: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: Colors.backgroundCard,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+    position: 'relative',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 50,
+  },
+  avatarBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: Colors.primary,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.background,
+  },
+  avatarText: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.medium as any,
+  },
+
   formGroup: {gap: Spacing.lg},
+  sectionTitle: {
+    fontSize: FontSize.base,
+    fontWeight: FontWeight.bold as any,
+    color: Colors.textPrimary,
+    marginBottom: Spacing.sm,
+  },
   rolesWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
   roleChip: {
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,

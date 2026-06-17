@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Alert} from 'react-native';
@@ -13,7 +14,7 @@ import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppDispatch, useAppSelector} from '../../store';
-import {toggleLike} from '../../store/slices/feedSlice';
+import {toggleLikePost, fetchFeed} from '../../store/slices/feedSlice';
 import {MainStackParamList} from '../../navigation/types';
 import {Colors} from '../../theme/colors';
 import {FontSize, FontWeight} from '../../theme/typography';
@@ -26,7 +27,13 @@ const HomeScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const user = useAppSelector(s => s.auth.user);
   const posts = useAppSelector(s => s.feed.posts);
+  const isLoading = useAppSelector(s => s.feed.isLoading);
+  const feedError = useAppSelector(s => s.feed.error);
   const nearbyCount = useAppSelector(s => s.nearby.users.length);
+
+  useEffect(() => {
+    dispatch(fetchFeed());
+  }, [dispatch]);
 
   const firstName = user?.name?.split(' ')[0] ?? 'there';
 
@@ -103,6 +110,31 @@ const HomeScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
+        {isLoading && posts.length === 0 && (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+            <Text style={styles.loadingText}>Loading feed...</Text>
+          </View>
+        )}
+
+        {!isLoading && feedError && (
+          <View style={styles.loadingWrap}>
+            <Ionicons name="cloud-offline-outline" size={28} color={Colors.textMuted} />
+            <Text style={styles.loadingText}>Could not load feed</Text>
+            <Text style={[styles.loadingText, {fontSize: FontSize.xs}]}>{feedError}</Text>
+            <TouchableOpacity onPress={() => dispatch(fetchFeed())} style={{marginTop: 8}}>
+              <Text style={{color: Colors.primary, fontSize: FontSize.sm}}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {!isLoading && !feedError && posts.length === 0 && (
+          <View style={styles.loadingWrap}>
+            <Ionicons name="newspaper-outline" size={28} color={Colors.textMuted} />
+            <Text style={styles.loadingText}>No posts yet. Be the first!</Text>
+          </View>
+        )}
+
         {posts.map(post => (
           <TouchableOpacity key={post.id} style={styles.postCard} onPress={() => navigation.navigate('PostDetail' as any, {postId: post.id})} activeOpacity={0.9}>
             {/* Author */}
@@ -143,7 +175,7 @@ const HomeScreen: React.FC = () => {
             <View style={styles.postActions}>
               <TouchableOpacity
                 style={styles.action}
-                onPress={() => dispatch(toggleLike(post.id))}>
+                onPress={() => dispatch(toggleLikePost(post.id))}>
                 <Ionicons
                   name={post.liked ? 'heart' : 'heart-outline'}
                   size={18}
@@ -273,6 +305,13 @@ const styles = StyleSheet.create({
   feedTitle: {fontSize: FontSize.base, fontWeight: FontWeight.bold as any, color: Colors.textPrimary},
   filterBtn: {flexDirection: 'row', alignItems: 'center', gap: 4},
   filterText: {fontSize: FontSize.sm, color: Colors.textSecondary},
+  loadingWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing['3xl'],
+    gap: Spacing.sm,
+  },
+  loadingText: {fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center'},
   // Post card
   postCard: {
     backgroundColor: Colors.white,
