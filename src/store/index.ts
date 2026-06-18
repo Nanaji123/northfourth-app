@@ -4,6 +4,9 @@ import authReducer from './slices/authSlice';
 import feedReducer from './slices/feedSlice';
 import chatReducer from './slices/chatSlice';
 import nearbyReducer from './slices/nearbySlice';
+import profileReducer from './slices/profileSlice';
+import connectionsReducer from './slices/connectionsSlice';
+import notificationsReducer from './slices/notificationsSlice';
 
 export const store = configureStore({
   reducer: {
@@ -11,6 +14,9 @@ export const store = configureStore({
     feed: feedReducer,
     chat: chatReducer,
     nearby: nearbyReducer,
+    profile: profileReducer,
+    connections: connectionsReducer,
+    notifications: notificationsReducer,
   },
   middleware: getDefaultMiddleware =>
     getDefaultMiddleware({serializableCheck: {ignoredActions: []}}),

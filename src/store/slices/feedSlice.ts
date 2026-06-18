@@ -44,7 +44,16 @@ const initialState: FeedState = {
 const feedSlice = createSlice({
   name: 'feed',
   initialState,
-  reducers: {},
+  reducers: {
+    incrementCommentCount(state, action: PayloadAction<string>) {
+      const post = state.posts.find(p => p.id === action.payload);
+      if (post) { post.comments += 1; }
+    },
+    decrementCommentCount(state, action: PayloadAction<string>) {
+      const post = state.posts.find(p => p.id === action.payload);
+      if (post && post.comments > 0) { post.comments -= 1; }
+    },
+  },
   extraReducers: builder => {
     builder
       .addCase(fetchFeed.pending, state => {
@@ -75,4 +84,5 @@ const feedSlice = createSlice({
   },
 });
 
+export const { incrementCommentCount, decrementCommentCount } = feedSlice.actions;
 export default feedSlice.reducer;

@@ -8,7 +8,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppSelector, useAppDispatch} from '../store';
-import {toggleLikePost} from '../store/slices/feedSlice';
+import {toggleLikePost, incrementCommentCount} from '../store/slices/feedSlice';
 import {MainStackParamList} from '../navigation/types';
 import {Colors} from '../theme/colors';
 import {FontSize, FontWeight} from '../theme/typography';
@@ -63,6 +63,8 @@ const PostDetailScreen: React.FC = () => {
       const newComment = await backendApi.addComment(postId, commentText.trim());
       setComments(prev => [...prev, newComment]);
       setCommentText('');
+      // Sync comment count back to home feed immediately
+      dispatch(incrementCommentCount(postId));
     } catch (err: any) {
       console.error('[PostDetail] Failed to add comment:', err.message);
       Alert.alert('Error', err.message || 'Could not post comment. Try again.', [{text: 'OK'}]);

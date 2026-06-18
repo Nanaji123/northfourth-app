@@ -14,7 +14,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppSelector, useAppDispatch} from '../store';
-import {sendMessage} from '../store/slices/chatSlice';
+import {fetchMessages, sendNewMessage, addOptimisticMessage} from '../store/slices/chatSlice';
 import {MainStackParamList} from '../navigation/types';
 import {Colors} from '../theme/colors';
 import {FontSize, FontWeight} from '../theme/typography';
@@ -33,13 +33,22 @@ const ChatDetailScreen: React.FC = () => {
   const listRef = useRef<FlatList>(null);
 
   useEffect(() => {
+    dispatch(fetchMessages(chatId));
+  }, [chatId, dispatch]);
+
+  useEffect(() => {
     setTimeout(() => listRef.current?.scrollToEnd({animated: true}), 100);
   }, [messages.length]);
 
   const handleSend = () => {
     const trimmed = text.trim();
     if (!trimmed) {return;}
-    dispatch(sendMessage({chatId, text: trimmed}));
+    
+    // Optimsitic UI update
+    dispatch(addOptimisticMessage({chatId, text: trimmed}));
+    // Background actual API call
+    dispatch(sendNewMessage({chatId, text: trimmed}));
+    
     setText('');
   };
 

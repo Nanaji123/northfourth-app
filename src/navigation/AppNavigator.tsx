@@ -4,9 +4,13 @@
  *   Splash → Auth (Intro, Login) → Main (Tabs + stack screens)
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import messaging from '@react-native-firebase/messaging';
+import notifee, { AndroidImportance } from '@notifee/react-native';
 import { useAppSelector } from '../store';
+import { backendApi } from '../api/backend';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import SplashScreen from '../screens/SplashScreen';
 import AuthNavigator from './AuthNavigator';
@@ -82,6 +86,80 @@ const MainStack: React.FC = () => (
 // ─── App Navigator ────────────────────────────────────────────────────────────
 const AppNavigator: React.FC = () => {
   const { isHydrated, isAuthenticated } = useAppSelector(state => state.auth);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      const setupPushNotifications = async () => {
+        try {
+          if (Platform.OS === 'android' && Platform.Version >= 33) {
+            const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+            if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+              console.warn('POST_NOTIFICATIONS permission denied');
+              return;
+            }
+          }
+
+          // Request permission (iOS)
+          const authStatus = await messaging().requestPermission();
+          const enabled =
+            authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+            authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+          if (enabled || Platform.OS === 'android') {
+            // Get FCM token
+            const token = await messaging().getToken();
+            if (token) {
+              await backendApi.updateFcmToken(token);
+            }
+          }
+        } catch (error) {
+          console.warn('Push notification setup failed:', error);
+        }
+      };
+
+      setupPushNotifications();
+
+      // Listen to token refreshes
+      const unsubscribeTokenRefresh = messaging().onTokenRefresh(async (token) => {
+        try {
+          await backendApi.updateFcmToken(token);
+        } catch (error) {
+          console.warn('Failed to update refreshed token:', error);
+        }
+      });
+
+      // Handle foreground messages
+      const unsubscribeForeground = messaging().onMessage(async remoteMessage => {
+        const title = remoteMessage.notification?.title || 'New Notification';
+        const body = remoteMessage.notification?.body || '';
+
+        // Create a channel (required for Android)
+        const channelId = await notifee.createChannel({
+          id: 'default_channel_id',
+          name: 'Default Channel',
+          importance: AndroidImportance.HIGH,
+        });
+
+        // Display a real notification banner
+        await notifee.displayNotification({
+          title,
+          body,
+          android: {
+            channelId,
+            importance: AndroidImportance.HIGH,
+            pressAction: {
+              id: 'default',
+            },
+          },
+        });
+      });
+
+      return () => {
+        unsubscribeTokenRefresh();
+        unsubscribeForeground();
+      };
+    }
+  }, [isAuthenticated]);
 
   return (
     <Root.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppSelector, useAppDispatch} from '../../store';
-import {markRead} from '../../store/slices/chatSlice';
+import {markRead, fetchConversations} from '../../store/slices/chatSlice';
 import {MainStackParamList, ChatConversation} from '../../navigation/types';
 import {Colors} from '../../theme/colors';
 import {FontSize, FontWeight} from '../../theme/typography';
@@ -26,8 +26,16 @@ const ChatListScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const conversations = useAppSelector(s => s.chat.conversations);
   const totalUnread = conversations.reduce((acc, c) => acc + c.unread, 0);
+  const loading = useAppSelector(s => s.chat.loading);
 
   const [searchQuery, setSearchQuery] = useState('');
+  
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      dispatch(fetchConversations());
+    });
+    return unsubscribe;
+  }, [navigation, dispatch]);
   
   const filteredConversations = conversations.filter(c => 
     c.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -90,7 +98,7 @@ const ChatListScreen: React.FC = () => {
           </Text>
           <TouchableOpacity
             style={styles.findBtn}
-            onPress={() => navigation.getParent()?.navigate('Nearby' as any)}>
+            onPress={() => navigation.navigate('Nearby' as any)}>
             <Ionicons name="locate-outline" size={16} color={Colors.white} />
             <Text style={styles.findBtnText}>Find Nearby Devs</Text>
           </TouchableOpacity>
@@ -101,6 +109,8 @@ const ChatListScreen: React.FC = () => {
           keyExtractor={item => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
+          onRefresh={() => dispatch(fetchConversations())}
+          refreshing={loading}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({item}) => (
             <TouchableOpacity

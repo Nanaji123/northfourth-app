@@ -7,8 +7,10 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MapView, { Marker, UrlTile } from 'react-native-maps';
+import Geolocation from '@react-native-community/geolocation';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { sendConnectRequest } from '../../store/slices/nearbySlice';
+import { fetchNearbyUsers, sendConnectRequest } from '../../store/slices/nearbySlice';
+import { backendApi } from '../../api/backend';
 import { MainStackParamList, NearbyUserType } from '../../navigation/types';
 import { Colors } from '../../theme/colors';
 import { FontSize, FontWeight } from '../../theme/typography';
@@ -38,27 +40,62 @@ const NearbyScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const users = useAppSelector(s => s.nearby.users);
 
+  const [location, setLocation] = useState<{latitude: number; longitude: number} | null>(null);
+
   React.useEffect(() => {
     const requestLocationPermission = async () => {
+      let hasPermission = false;
       if (Platform.OS === 'android') {
         try {
-          await PermissionsAndroid.request(
+          const granted = await PermissionsAndroid.request(
             PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
             {
               title: 'Location Permission',
-              message: 'App needs access to your location.',
+              message: 'App needs access to your location to find nearby builders.',
               buttonNeutral: 'Ask Me Later',
               buttonNegative: 'Cancel',
               buttonPositive: 'OK',
             },
           );
+          hasPermission = granted === PermissionsAndroid.RESULTS.GRANTED;
         } catch (err) {
           console.warn(err);
         }
+      } else {
+        Geolocation.requestAuthorization();
+        hasPermission = true; // Assuming iOS will handle it natively
+      }
+
+      if (hasPermission) {
+        Geolocation.getCurrentPosition(
+          async (position) => {
+            const { latitude, longitude } = position.coords;
+            setLocation({ latitude, longitude });
+            // Update on backend
+            try {
+              await backendApi.updateLocation(latitude, longitude);
+            } catch (err) {
+              console.warn('Failed to update location on backend', err);
+            }
+            // Fetch nearby users
+            dispatch(fetchNearbyUsers({ lat: latitude, lng: longitude }));
+          },
+          (error) => {
+            console.warn('Location Error:', error.code, error.message);
+            // Fallback to base location or handle error
+            setLocation({ latitude: BASE_LAT, longitude: BASE_LNG });
+            dispatch(fetchNearbyUsers({ lat: BASE_LAT, lng: BASE_LNG }));
+          },
+          { enableHighAccuracy: false, timeout: 15000, maximumAge: 10000 }
+        );
+      } else {
+        // Permission denied, fallback
+        setLocation({ latitude: BASE_LAT, longitude: BASE_LNG });
+        dispatch(fetchNearbyUsers({ lat: BASE_LAT, lng: BASE_LNG }));
       }
     };
     requestLocationPermission();
-  }, []);
+  }, [dispatch]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -82,107 +119,120 @@ const NearbyScreen: React.FC = () => {
 
         {/* ── Map ── */}
         <View style={styles.mapContainer}>
-          <MapView
-            style={styles.map}
-            initialRegion={{
-              latitude: BASE_LAT,
-              longitude: BASE_LNG,
-              latitudeDelta: 0.04,
-              longitudeDelta: 0.04,
-            }}
-            showsUserLocation
-            showsMyLocationButton
-            pitchEnabled={false}
-          >
-            <UrlTile
-              urlTemplate="https://a.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              maximumZ={19}
-              flipY={false}
-            />
-            {/* User's own center marker could go here, or handled by showsUserLocation */}
-
-            {users.map(user => {
-              const coords = getCoords(user.angle, user.distanceKm);
-              return (
-                <Marker
-                  key={user.id}
-                  coordinate={coords}
-                  onPress={() => navigation.navigate('DevProfileView', { user })}
-                >
-                  <View style={styles.markerContainer}>
-                    <View style={[styles.markerPin, { backgroundColor: user.color }]}>
-                      <Text style={styles.markerText}>{user.initials}</Text>
+          {location ? (
+            <MapView
+              style={styles.map}
+              initialRegion={{
+                latitude: location.latitude,
+                longitude: location.longitude,
+                latitudeDelta: 0.04,
+                longitudeDelta: 0.04,
+              }}
+              showsMyLocationButton
+              pitchEnabled={false}
+            >
+              {users.map(user => {
+                // If backend provides real lat/lng, use it. Otherwise fallback to angle/distance.
+                const userCoords = (user.latitude && user.longitude) 
+                  ? { latitude: user.latitude, longitude: user.longitude }
+                  : getCoords(user.angle || 0, user.distanceKm || 1);
+                
+                return (
+                  <Marker
+                    key={user.id}
+                    coordinate={userCoords}
+                    onPress={() => navigation.navigate('DevProfileView', { user })}
+                  >
+                    <View style={styles.markerContainer}>
+                      <View style={[styles.markerPin, { backgroundColor: user.color || Colors.primary }]}>
+                        <Text style={styles.markerText}>{user.initials}</Text>
+                      </View>
+                      <View style={[styles.markerTriangle, { borderTopColor: user.color || Colors.primary }]} />
                     </View>
-                    <View style={[styles.markerTriangle, { borderTopColor: user.color }]} />
-                  </View>
-                </Marker>
-              );
-            })}
-          </MapView>
+                  </Marker>
+                );
+              })}
+            </MapView>
+          ) : (
+            <View style={styles.mapPlaceholder}>
+              <Ionicons name="location" size={32} color={Colors.textMuted} />
+              <Text style={styles.mapPlaceholderText}>Locating you...</Text>
+            </View>
+          )}
         </View>
 
         {/* ── Nearby dev cards ── */}
         <View style={styles.cardsSection}>
           <Text style={styles.cardsSectionTitle}>Builders in your area</Text>
 
-          {users.map((user) => (
-            <TouchableOpacity
-              key={user.id}
-              style={styles.devCard}
-              onPress={() => navigation.navigate('DevProfileView', { user })}
-              activeOpacity={0.8}>
-              {/* Avatar */}
-              <View style={[styles.cardAvatar, { backgroundColor: user.color + '18' }]}>
-                <Text style={[styles.cardAvatarText, { color: user.color }]}>
-                  {user.initials}
-                </Text>
-              </View>
-
-              {/* Info */}
-              <View style={styles.cardInfo}>
-                <View style={styles.cardNameRow}>
-                  <Text style={styles.cardName}>{user.name}</Text>
-                  <View style={[styles.roleBadge, { backgroundColor: user.color + '15' }]}>
-                    <Text style={[styles.roleBadgeText, { color: user.color }]}>
-                      {user.role}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.distanceRow}>
-                  <Ionicons name="location-outline" size={12} color={Colors.textMuted} />
-                  <Text style={styles.distanceText}>{user.distance} away</Text>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={styles.skillsRow}>
-                    {user.skills.map(s => (
-                      <View key={s} style={styles.skillChip}>
-                        <Text style={styles.skillText}>{s}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </ScrollView>
-              </View>
-
-              {/* Action */}
+          {users.length === 0 && location ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="telescope-outline" size={40} color={Colors.textMuted} />
+              <Text style={styles.emptyTitle}>No builders nearby</Text>
+              <Text style={styles.emptySubtitle}>
+                Looks like you're the first one here! Try expanding your search or check back later.
+              </Text>
+            </View>
+          ) : (
+            users.map((user) => (
               <TouchableOpacity
-                style={[
-                  styles.connectBtn,
-                  user.connected && styles.connectBtnActive,
-                  user.requestSent && styles.connectBtnSent,
-                ]}
-                onPress={() => {
-                  if (!user.connected && !user.requestSent) {
-                    dispatch(sendConnectRequest(user.id));
-                  }
-                }}>
-                <Ionicons
-                  name={user.connected ? 'checkmark' : user.requestSent ? 'time-outline' : 'person-add-outline'}
-                  size={16}
-                  color={user.connected || user.requestSent ? Colors.textSecondary : Colors.white}
-                />
+                key={user.id}
+                style={styles.devCard}
+                onPress={() => navigation.navigate('DevProfileView', { user })}
+                activeOpacity={0.8}>
+                {/* Avatar */}
+                <View style={[styles.cardAvatar, { backgroundColor: user.color + '18' }]}>
+                  <Text style={[styles.cardAvatarText, { color: user.color }]}>
+                    {user.initials}
+                  </Text>
+                </View>
+
+                {/* Info */}
+                <View style={styles.cardInfo}>
+                  <View style={styles.cardNameRow}>
+                    <Text style={styles.cardName}>{user.name}</Text>
+                    <View style={[styles.roleBadge, { backgroundColor: user.color + '15' }]}>
+                      <Text style={[styles.roleBadgeText, { color: user.color }]}>
+                        {user.role}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.distanceRow}>
+                    <Ionicons name="location-outline" size={12} color={Colors.textMuted} />
+                    <Text style={styles.distanceText}>{user.distance} away</Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={styles.skillsRow}>
+                      {user.skills.map(s => (
+                        <View key={s} style={styles.skillChip}>
+                          <Text style={styles.skillText}>{s}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </ScrollView>
+                </View>
+
+                {/* Action */}
+                <TouchableOpacity
+                  style={[
+                    styles.connectBtn,
+                    user.connected && styles.connectBtnActive,
+                    user.requestSent && styles.connectBtnSent,
+                  ]}
+                  onPress={() => {
+                    if (!user.connected && !user.requestSent) {
+                      dispatch(sendConnectRequest(user.id));
+                    }
+                  }}>
+                  <Ionicons
+                    name={user.connected ? 'checkmark' : user.requestSent ? 'time-outline' : 'person-add-outline'}
+                    size={16}
+                    color={user.connected || user.requestSent ? Colors.textSecondary : Colors.white}
+                  />
+                </TouchableOpacity>
               </TouchableOpacity>
-            </TouchableOpacity>
-          ))}
+            ))
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -226,6 +276,17 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
+  mapPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.backgroundCard,
+  },
+  mapPlaceholderText: {
+    color: Colors.textMuted,
+    fontSize: FontSize.sm,
+    marginTop: Spacing.sm,
+  },
 
   // Custom Marker
   markerContainer: {
@@ -253,6 +314,9 @@ const styles = StyleSheet.create({
 
   cardsSection: { paddingHorizontal: Spacing.md },
   cardsSectionTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold as any, color: Colors.textPrimary, marginBottom: Spacing.md, paddingHorizontal: Spacing.xs },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing['3xl'], paddingHorizontal: Spacing.xl },
+  emptyTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold as any, color: Colors.textPrimary, marginTop: Spacing.md, marginBottom: Spacing.xs },
+  emptySubtitle: { fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center', lineHeight: FontSize.sm * 1.5 },
   devCard: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white,
     borderRadius: BorderRadius.lg, padding: Spacing.md, marginBottom: Spacing.md,

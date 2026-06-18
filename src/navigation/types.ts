@@ -54,6 +54,8 @@ export type UserRole =
   | 'Marketer';
 
 export interface NearbyUserType {
+  latitude: any;
+  longitude: any;
   id: string;
   name: string;
   role: UserRole;

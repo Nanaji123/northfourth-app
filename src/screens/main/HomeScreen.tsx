@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React, {useEffect, useCallback} from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Alert} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useNavigation, useFocusEffect} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -34,6 +34,13 @@ const HomeScreen: React.FC = () => {
   useEffect(() => {
     dispatch(fetchFeed());
   }, [dispatch]);
+
+  // Re-fetch whenever this screen comes into focus (e.g. after adding a comment)
+  useFocusEffect(
+    useCallback(() => {
+      dispatch(fetchFeed());
+    }, [dispatch])
+  );
 
   const firstName = user?.name?.split(' ')[0] ?? 'there';
 
